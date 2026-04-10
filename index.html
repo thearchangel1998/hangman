@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Hangman - Chế độ Giáo viên</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 700px;
+            width: 90%;
+        }
+        h1 { color: #1a73e8; margin-top: 0; }
+        h2 { color: #555; font-size: 1.2em; }
+        
+        /* --- Phần thiết lập của giáo viên --- */
+        #teacher-setup {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            text-align: left;
+        }
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 10px;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 1.1em;
+            resize: vertical;
+        }
+        .guide-text {
+            font-size: 0.9em;
+            color: #666;
+            background: #f8f9fa;
+            padding: 10px;
+            border-left: 4px solid #1a73e8;
+            border-radius: 4px;
+        }
+
+        /* --- Phần game của học sinh --- */
+        #game-area { display: none; }
+        canvas {
+            background-color: #fafafa;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        #hint {
+            font-size: 1.2em;
+            color: #555;
+            margin-bottom: 20px;
+            padding: 10px;
+            background-color: #e8f0fe;
+            border-radius: 6px;
+        }
+        #word-display {
+            font-size: 2.5em;
+            letter-spacing: 12px;
+            margin: 20px 0;
+            font-weight: bold;
+            font-family: monospace;
+        }
+        .keyboard {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 20px;
+        }
+        .key {
+            padding: 12px 18px;
+            font-size: 1.2em;
+            font-weight: bold;
+            border: none;
+            background-color: #fff;
+            color: #333;
+            border: 2px solid #ccc;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .key:hover { background-color: #f1f3f4; }
+        .key:disabled {
+            background-color: #e0e0e0;
+            border-color: #e0e0e0;
+            color: #999;
+            cursor: not-allowed;
+        }
+        .key.correct { background-color: #34a853; border-color: #34a853; color: white; }
+        .key.wrong { background-color: #ea4335; border-color: #ea4335; color: white; }
+        #message {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin-top: 20px;
+            min-height: 36px;
+        }
+        .win-text { color: #34a853; }
+        .lose-text { color: #ea4335; }
+        
+        /* Nút bấm chung */
+        .primary-btn, .secondary-btn {
+            padding: 12px 24px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin: 5px;
+        }
+        .primary-btn { background-color: #1a73e8; color: white; }
+        .primary-btn:hover { background-color: #1557b0; }
+        .secondary-btn { background-color: #f1f3f4; color: #333; border: 1px solid #ccc; }
+        .secondary-btn:hover { background-color: #e0e0e0; }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Game Ôn Từ Vựng</h1>
+
+    <!-- MÀN HÌNH GIÁO VIÊN -->
+    <div id="teacher-setup">
+        <h2>Khu vực dành cho Giáo viên: Nhập từ vựng</h2>
+        <div class="guide-text">
+            <strong>Hướng dẫn:</strong> Nhập mỗi từ vựng trên một dòng theo cú pháp:<br>
+            <code>TỪ_VỰNG - Câu gợi ý (tùy chọn)</code><br>
+            <em>Ví dụ:</em><br>
+            APPLE - Quả táo<br>
+            BANANA - Quả chuối màu vàng
+        </div>
+        <textarea id="word-input" placeholder="Nhập từ vựng của bạn vào đây..."></textarea>
+        <button class="primary-btn" onclick="startGame()">Tạo Game Cho Học Sinh</button>
+    </div>
+
+    <!-- MÀN HÌNH HỌC SINH -->
+    <div id="game-area">
+        <canvas id="hangmanCanvas" width="200" height="250"></canvas>
+        <div id="hint">Gợi ý: Đang tải...</div>
+        <div id="word-display">_ _ _</div>
+        <div id="message"></div>
+        
+        <div>
+            <button id="reset-btn" class="primary-btn" style="display: none;" onclick="initGame()">Chơi tiếp từ khác</button>
+            <button class="secondary-btn" onclick="backToSetup()">Quay lại cài đặt</button>
+        </div>
+        
+        <div class="keyboard" id="keyboard"></div>
+    </div>
+</div>
+
+<script>
+    let currentWordList = [];
+    let chosenWord = "";
+    let guessedLetters = [];
+    let mistakes = 0;
+    const maxMistakes = 6;
+
+    // Các thành phần giao diện
+    const teacherSetupDiv = document.getElementById("teacher-setup");
+    const gameAreaDiv = document.getElementById("game-area");
+    const wordInput = document.getElementById("word-input");
+    
+    const wordDisplay = document.getElementById("word-display");
+    const keyboardDiv = document.getElementById("keyboard");
+    const hintDiv = document.getElementById("hint");
+    const messageDiv = document.getElementById("message");
+    const resetBtn = document.getElementById("reset-btn");
+    const canvas = document.getElementById("hangmanCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Xử lý khi giáo viên bấm "Tạo Game"
+    function startGame() {
+        const inputText = wordInput.value.trim();
+        if (!inputText) {
+            // Hiển thị thông báo bằng hộp thoại tùy chỉnh thay vì alert()
+            showMessageBox("Vui lòng nhập ít nhất một từ vựng!");
+            return;
+        }
+
+        // Chuyển đổi văn bản thành mảng dữ liệu
+        currentWordList = [];
+        const lines = inputText.split("\n");
+        for (let line of lines) {
+            if (line.trim() === "") continue;
+            
+            // Tách từ khóa và gợi ý bằng dấu '-'
+            const parts = line.split("-");
+            // Loại bỏ khoảng trắng và ký tự đặc biệt khỏi từ khóa, chỉ giữ lại chữ cái
+            let word = parts[0].trim().toUpperCase().replace(/[^A-Z]/g, ''); 
+            let hint = parts.length > 1 ? parts.slice(1).join("-").trim() : "Không có gợi ý";
+            
+            if (word.length > 0) {
+                currentWordList.push({ word: word, hint: hint });
+            }
+        }
+
+        if (currentWordList.length === 0) {
+            showMessageBox("Không tìm thấy từ vựng hợp lệ. Vui lòng kiểm tra lại cú pháp (chỉ dùng chữ cái tiếng Anh).");
+            return;
+        }
+
+        // Chuyển màn hình
+        teacherSetupDiv.style.display = "none";
+        gameAreaDiv.style.display = "block";
+        
+        initGame();
+    }
+
+    // Hàm hiển thị hộp thoại thông báo tùy chỉnh
+    function showMessageBox(message) {
+        // Tạo một hộp thoại đơn giản thay vì dùng alert()
+        const modal = document.createElement('div');
+        modal.style.position = 'fixed';
+        modal.style.top = '0';
+        modal.style.left = '0';
+        modal.style.width = '100%';
+        modal.style.height = '100%';
+        modal.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+        modal.style.display = 'flex';
+        modal.style.justifyContent = 'center';
+        modal.style.alignItems = 'center';
+        modal.style.zIndex = '1000';
+
+        const content = document.createElement('div');
+        content.style.backgroundColor = 'white';
+        content.style.padding = '20px';
+        content.style.borderRadius = '8px';
+        content.style.boxShadow = '0 4px 6px rgba(0, 0, 0, 0.1)';
+        content.style.textAlign = 'center';
+
+        const text = document.createElement('p');
+        text.innerText = message;
+        text.style.marginBottom = '20px';
+
+        const button = document.createElement('button');
+        button.innerText = 'Đóng';
+        button.className = 'primary-btn';
+        button.onclick = () => document.body.removeChild(modal);
+
+        content.appendChild(text);
+        content.appendChild(button);
+        modal.appendChild(content);
+        document.body.appendChild(modal);
+    }
+
+    // Quay lại màn hình nhập liệu
+    function backToSetup() {
+        teacherSetupDiv.style.display = "flex";
+        gameAreaDiv.style.display = "none";
+    }
+
+    // Khởi tạo một lượt chơi mới
+    function initGame() {
+        if (currentWordList.length === 0) {
+            showMessageBox("Đã hết từ vựng!");
+            backToSetup();
+            return;
+        }
+
+        // Chọn và lấy ngẫu nhiên 1 từ, sau đó xóa khỏi danh sách để không lặp lại
+        const randomIndex = Math.floor(Math.random() * currentWordList.length);
+        const selectedObj = currentWordList.splice(randomIndex, 1)[0];
+        chosenWord = selectedObj.word;
+        
+        guessedLetters = [];
+        mistakes = 0;
+        
+        hintDiv.innerText = "Gợi ý: " + selectedObj.hint;
+        messageDiv.innerText = "";
+        messageDiv.className = "";
+        resetBtn.style.display = "none";
+        keyboardDiv.style.display = "flex";
+        
+        updateWordDisplay();
+        generateKeyboard();
+        drawHangman();
+    }
+
+    function updateWordDisplay() {
+        let displayStr = "";
+        for (let letter of chosenWord) {
+            if (guessedLetters.includes(letter)) {
+                displayStr += letter + " ";
+            } else {
+                displayStr += "_ "; // Tự động tạo ô trống
+            }
+        }
+        wordDisplay.innerText = displayStr.trim();
+    }
+
+    function generateKeyboard() {
+        keyboardDiv.innerHTML = "";
+        for (let i = 65; i <= 90; i++) {
+            const letter = String.fromCharCode(i);
+            const button = document.createElement("button");
+            button.innerText = letter;
+            button.classList.add("key");
+            button.onclick = () => handleGuess(letter, button);
+            keyboardDiv.appendChild(button);
+        }
+    }
+
+    function handleGuess(letter, button) {
+        guessedLetters.push(letter);
+        button.disabled = true;
+
+        if (chosenWord.includes(letter)) {
+            button.classList.add("correct");
+            updateWordDisplay();
+            checkWin();
+        } else {
+            button.classList.add("wrong");
+            mistakes++;
+            drawHangman(); // Tự động vẽ thêm nét
+            checkLose();
+        }
+    }
+
+    function checkWin() {
+        if (!wordDisplay.innerText.includes("_")) {
+            messageDiv.innerText = "Chính xác!";
+            messageDiv.className = "win-text";
+            endGame();
+        }
+    }
+
+    function checkLose() {
+        if (mistakes >= maxMistakes) {
+            messageDiv.innerText = "Rất tiếc! Từ đúng là: " + chosenWord;
+            messageDiv.className = "lose-text";
+            wordDisplay.innerText = chosenWord.split("").join(" ");
+            endGame();
+        }
+    }
+
+    function endGame() {
+        keyboardDiv.style.display = "none";
+        if (currentWordList.length > 0) {
+            resetBtn.innerText = "Chơi tiếp từ khác";
+        } else {
+            resetBtn.innerText = "Đã hết từ - Quay lại cài đặt";
+            resetBtn.onclick = backToSetup;
+        }
+        resetBtn.style.display = "inline-block";
+    }
+
+    function drawHangman() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#333";
+        ctx.beginPath();
+
+        // Cột treo cổ cơ bản
+        ctx.moveTo(20, 230); ctx.lineTo(180, 230); // Đế
+        ctx.moveTo(50, 230); ctx.lineTo(50, 20);   // Cột dọc
+        ctx.moveTo(50, 20); ctx.lineTo(120, 20);   // Xà ngang
+        ctx.moveTo(120, 20); ctx.lineTo(120, 50);  // Dây thừng
+        ctx.stroke();
+
+        if (mistakes >= 1) { // Đầu
+            ctx.beginPath(); ctx.arc(120, 70, 20, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (mistakes >= 2) { // Thân
+            ctx.beginPath(); ctx.moveTo(120, 90); ctx.lineTo(120, 150); ctx.stroke();
+        }
+        if (mistakes >= 3) { // Tay trái
+            ctx.beginPath(); ctx.moveTo(120, 100); ctx.lineTo(90, 130); ctx.stroke();
+        }
+        if (mistakes >= 4) { // Tay phải
+            ctx.beginPath(); ctx.moveTo(120, 100); ctx.lineTo(150, 130); ctx.stroke();
+        }
+        if (mistakes >= 5) { // Chân trái
+            ctx.beginPath(); ctx.moveTo(120, 150); ctx.lineTo(90, 190); ctx.stroke();
+        }
+        if (mistakes >= 6) { // Chân phải
+            ctx.beginPath(); ctx.moveTo(120, 150); ctx.lineTo(150, 190); ctx.stroke();
+            // Mắt chữ X
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(112, 65); ctx.lineTo(118, 71); ctx.moveTo(118, 65); ctx.lineTo(112, 71);
+            ctx.moveTo(122, 65); ctx.lineTo(128, 71); ctx.moveTo(128, 65); ctx.lineTo(122, 71);
+            ctx.stroke();
+        }
+    }
+</script>
+
+</body>
+</html>
