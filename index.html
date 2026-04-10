@@ -76,6 +76,8 @@
             margin: 20px 0;
             font-weight: bold;
             font-family: monospace;
+            white-space: pre-wrap; /* Cho phép hiển thị nhiều dấu cách liên tiếp */
+            word-break: break-word; /* Tự động xuống dòng nếu cụm từ dài */
         }
         .keyboard {
             display: flex;
@@ -135,7 +137,7 @@
 <body>
 
 <div class="container">
-    <h1>Game Ôn Từ Vựng</h1>
+    <h1>TUYỂN NGƯỜI XÓA BẢNG</h1>
 
     <!-- MÀN HÌNH GIÁO VIÊN -->
     <div id="teacher-setup">
@@ -145,7 +147,7 @@
             <code>TỪ_VỰNG - Câu gợi ý (tùy chọn)</code><br>
             <em>Ví dụ:</em><br>
             APPLE - Quả táo<br>
-            BANANA - Quả chuối màu vàng
+            ICE CREAM - Kem (Có chứa khoảng cách)
         </div>
         <textarea id="word-input" placeholder="Nhập từ vựng của bạn vào đây..."></textarea>
         <button class="primary-btn" onclick="startGame()">Tạo Game Cho Học Sinh</button>
@@ -191,7 +193,6 @@
     function startGame() {
         const inputText = wordInput.value.trim();
         if (!inputText) {
-            // Hiển thị thông báo bằng hộp thoại tùy chỉnh thay vì alert()
             showMessageBox("Vui lòng nhập ít nhất một từ vựng!");
             return;
         }
@@ -204,8 +205,10 @@
             
             // Tách từ khóa và gợi ý bằng dấu '-'
             const parts = line.split("-");
-            // Loại bỏ khoảng trắng và ký tự đặc biệt khỏi từ khóa, chỉ giữ lại chữ cái
-            let word = parts[0].trim().toUpperCase().replace(/[^A-Z]/g, ''); 
+            
+            // Loại bỏ ký tự đặc biệt, CHỈ giữ lại chữ cái và dấu cách (\s)
+            // Lệnh .replace(/\s+/g, ' ') giúp gộp nhiều dấu cách thừa thành 1 dấu cách duy nhất
+            let word = parts[0].trim().toUpperCase().replace(/[^A-Z\s]/g, '').replace(/\s+/g, ' '); 
             let hint = parts.length > 1 ? parts.slice(1).join("-").trim() : "Không có gợi ý";
             
             if (word.length > 0) {
@@ -227,7 +230,6 @@
 
     // Hàm hiển thị hộp thoại thông báo tùy chỉnh
     function showMessageBox(message) {
-        // Tạo một hộp thoại đơn giản thay vì dùng alert()
         const modal = document.createElement('div');
         modal.style.position = 'fixed';
         modal.style.top = '0';
@@ -276,7 +278,6 @@
             return;
         }
 
-        // Chọn và lấy ngẫu nhiên 1 từ, sau đó xóa khỏi danh sách để không lặp lại
         const randomIndex = Math.floor(Math.random() * currentWordList.length);
         const selectedObj = currentWordList.splice(randomIndex, 1)[0];
         chosenWord = selectedObj.word;
@@ -298,13 +299,17 @@
     function updateWordDisplay() {
         let displayStr = "";
         for (let letter of chosenWord) {
-            if (guessedLetters.includes(letter)) {
+            if (letter === ' ') {
+                // Tạo khoảng trống lớn (3 dấu cách) để ngăn cách các từ trong một cụm rõ ràng hơn
+                displayStr += "   "; 
+            } else if (guessedLetters.includes(letter)) {
                 displayStr += letter + " ";
             } else {
                 displayStr += "_ "; // Tự động tạo ô trống
             }
         }
-        wordDisplay.innerText = displayStr.trim();
+        // Không dùng trim() ở đây nữa để bảo toàn khoảng trắng nếu vô tình có ở cuối
+        wordDisplay.innerText = displayStr;
     }
 
     function generateKeyboard() {
@@ -330,12 +335,13 @@
         } else {
             button.classList.add("wrong");
             mistakes++;
-            drawHangman(); // Tự động vẽ thêm nét
+            drawHangman(); 
             checkLose();
         }
     }
 
     function checkWin() {
+        // Nếu không còn dấu "_" nào thì tức là đã đoán xong tất cả các chữ cái
         if (!wordDisplay.innerText.includes("_")) {
             messageDiv.innerText = "Chính xác!";
             messageDiv.className = "win-text";
@@ -345,9 +351,17 @@
 
     function checkLose() {
         if (mistakes >= maxMistakes) {
-            messageDiv.innerText = "Rất tiếc! Từ đúng là: " + chosenWord;
+            messageDiv.innerText = "Rất tiếc! Từ đúng là:";
             messageDiv.className = "lose-text";
-            wordDisplay.innerText = chosenWord.split("").join(" ");
+            
+            // Hiển thị lại toàn bộ từ đúng, có kèm khoảng cách chuẩn xác
+            let correctDisplayStr = "";
+            for (let char of chosenWord) {
+                if (char === ' ') correctDisplayStr += "   ";
+                else correctDisplayStr += char + " ";
+            }
+            wordDisplay.innerText = correctDisplayStr;
+            
             endGame();
         }
     }
